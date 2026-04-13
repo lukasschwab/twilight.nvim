@@ -98,6 +98,11 @@ function M.get_node(buf, line)
   end
 
   local parser = vim.treesitter.get_parser(buf)
+  -- Force a parse so that injected language trees (e.g. markdown_inline)
+  -- and the outer tree are populated before we iterate. Without this,
+  -- `for_each_tree` may yield nothing on first invocation in markdown
+  -- buffers, causing twilight to fall back to single-line highlighting.
+  pcall(parser.parse, parser, true)
   local ret
   parser:for_each_tree(function(tree)
     if ret then
@@ -169,7 +174,9 @@ function M.get_context(buf, line)
     local root = M.get_expand_root(node)
     if root then
       local from, to = M.range(root)
-      return from + 1, to + 2
+      -- treesitter end_row is already exclusive; +1 converts 0-indexed
+      -- to 1-indexed. Using +2 leaks the highlight onto the next line.
+      return from + 1, to + 1
     end
     local from, to = M.expand(buf, line, line, line)
 
@@ -197,7 +204,9 @@ function M.get_context(buf, line)
       end
     end
 
-    return from + 1, to + 2
+    -- treesitter end_row is already exclusive; +1 converts 0-indexed
+    -- to 1-indexed. Using +2 leaks the highlight onto the next line.
+    return from + 1, to + 1
   end
 
   local from = line - math.floor(config.options.context / 2)
